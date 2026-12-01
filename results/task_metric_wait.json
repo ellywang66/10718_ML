@@ -1,0 +1,64 @@
+{
+ "n": 1616,
+ "serious": 332,
+ "random": 182.4,
+ "mean_wait_days": {
+  "history_rate_rule": 126.3,
+  "most_overdue_first": 162.6,
+  "logistic_regression": 110.7,
+  "decision_tree": 117.2,
+  "random_forest": 109.4,
+  "gradient_boosting": 109.9,
+  "lr_5_features": 122.2
+ },
+ "minus_chosen_model": {
+  "history_rate_rule": {
+   "days": 16.5,
+   "bootstrap_se": 3.4,
+   "ci95": [
+    9.8,
+    23.2
+   ]
+  },
+  "most_overdue_first": {
+   "days": 52.8,
+   "bootstrap_se": 6.4,
+   "ci95": [
+    40.3,
+    65.1
+   ]
+  },
+  "logistic_regression": {
+   "days": 0.9,
+   "bootstrap_se": 2.0,
+   "ci95": [
+    -3.0,
+    4.7
+   ]
+  },
+  "decision_tree": {
+   "days": 7.3,
+   "bootstrap_se": 2.7,
+   "ci95": [
+    1.9,
+    12.8
+   ]
+  },
+  "random_forest": {
+   "days": -0.4,
+   "bootstrap_se": 1.6,
+   "ci95": [
+    -3.6,
+    2.5
+   ]
+  },
+  "lr_5_features": {
+   "days": 12.4,
+   "bootstrap_se": 3.1,
+   "ci95": [
+    6.2,
+    18.5
+   ]
+  }
+ }
+}
