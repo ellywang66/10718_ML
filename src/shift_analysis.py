@@ -10,6 +10,7 @@ Detect
 Respond
 - training window: the chosen configuration fit on all years, the last five, or the last three.
 - post-switch labels: add the Aug-Dec 2025 test rows to training and score Jan-Jul 2026.
+- every comparison of two models carries a paired bootstrap interval and p-value on the evaluated restaurants.
 - feedback loop: replay 2021-2024 (or 2023-2024) as if the model had chosen which restaurants get a routine
   inspection. Each year the model, trained on the labels this policy produced so far, ranks that year's
   inspected restaurants; only the selected ones keep their routine inspection, in the training labels and in
@@ -38,6 +39,8 @@ PARAMS = json.loads((RESULTS / 'recall_targets.json').read_text())['chosen']['pa
 MAKE = tm.GRID['gradient_boosting'][1]
 TOP, DRAW = 0.65, 0.075          # model's test L90, and the list share it frees against the history-rate rule
 N_SEEDS = 20
+N_BOOT = 2000
+POS = {}                          # key -> (list position of each evaluated restaurant, labels)
 
 
 def fit(tr, weight=None):
@@ -48,11 +51,28 @@ def scores(m, f):
     return m.predict_proba(f[X])[:, 1]
 
 
-def evaluate(s, f):
+def evaluate(s, f, key=None):
     y = f.y.to_numpy()
+    if key:
+        POS[key] = (np.argsort(rank(s, f)), y)
     return dict(n=int(len(y)), serious=int(y.sum()), rate=float(y.mean()), mean_pred=float(s.mean()),
                 auc=float(roc_auc_score(y, s)), L90=list_share(rank(s, f), y, 0.9),
                 rule_L90=list_share(rank(f.history_rate.to_numpy(), f), y, 0.9))
+
+
+def paired(ref, keys, rng):
+    """Bootstrap by restaurant of L90(mean over keys) - L90(ref), in points; positive = worse than ref."""
+    pr, y = POS[ref]
+    d = []
+    for _ in range(N_BOOT):
+        i = rng.integers(0, len(y), len(y))
+        l = lambda p: list_share(np.argsort(p[i], kind='stable'), y[i], 0.9)
+        d.append(100 * (np.mean([l(POS[k][0]) for k in keys]) - l(pr)))
+    d = np.array(d)
+    p = 2 * min(float((d <= 0).mean()), float((d >= 0).mean()))
+    point = 100 * (np.mean([list_share(np.argsort(POS[k][0]), y, 0.9) for k in keys]) - list_share(np.argsort(pr), y, 0.9))
+    return dict(diff=round(float(point), 2), se=round(float(d.std()), 2),
+                ci95=[round(float(x), 1) for x in np.percentile(d, [2.5, 97.5])], p=max(round(p, 4), 1 / N_BOOT))
 
 
 def test_features(ins, lab):
@@ -109,8 +129,11 @@ def windows(rows, ft):
         tr = tm.train_rows(rows, TEST_SCORING_DATE)
         tr = tr[tr.year >= 2025 - span]
         r.update(dev_mean=float(np.mean([r[f'dev{v}'] for v in DEV_YEARS])), n_train_test=int(len(tr)),
-                 test=evaluate(scores(fit(tr), ft), ft))
+                 test=evaluate(scores(fit(tr), ft), ft, f'window/{name}'))
         out[name] = r
+    rng = np.random.default_rng(SEED)
+    for name in ('last_5', 'last_3'):
+        out[name]['test_minus_all_years'] = paired('window/all_years', [f'window/{name}'], rng)
     return out
 
 
@@ -120,16 +143,19 @@ def post_switch(rows, ft):
     a, b = ft[early], ft[~early]
     tr = tm.train_rows(rows, TEST_SCORING_DATE)
     both = pd.concat([tr[X + ['y']], a[X + ['y']]])
-    out = dict(n_added=int(len(a)), n_eval=int(len(b)), original=evaluate(scores(fit(tr), b), b),
-               added=evaluate(scores(fit(both), b), b))
+    out = dict(n_added=int(len(a)), n_eval=int(len(b)), original=evaluate(scores(fit(tr), b), b, 'ps/original'),
+               added=evaluate(scores(fit(both), b), b, 'ps/added'))
     for w in (5, 20):
         weight = np.r_[np.ones(len(tr)), np.full(len(a), float(w))]
-        out[f'added_weight_{w}'] = evaluate(scores(fit(both, weight), b), b)
-    out['post_switch_only'] = evaluate(scores(fit(a), b), b)
+        out[f'added_weight_{w}'] = evaluate(scores(fit(both, weight), b), b, f'ps/added_weight_{w}')
+    out['post_switch_only'] = evaluate(scores(fit(a), b), b, 'ps/post_switch_only')
+    rng = np.random.default_rng(SEED)
+    for k in ('added', 'added_weight_5', 'added_weight_20', 'post_switch_only'):
+        out[k]['minus_original'] = paired('ps/original', [f'ps/{k}'], rng)
     return out
 
 
-def loop(ins, rows, lab, years, policy, rng):
+def loop(ins, rows, lab, years, policy, rng, key=None):
     """Replay `years` under a selection policy; return test metrics of the model trained on what it produced."""
     insw, roww = ins, rows[rows.year < years[0]]
     kept, audit = {}, {}
@@ -156,7 +182,7 @@ def loop(ins, rows, lab, years, policy, rng):
         roww = pd.concat([roww, f[sel]])
     ft = test_features(insw, lab)
     tr = tm.train_rows(roww, TEST_SCORING_DATE)
-    out = evaluate(scores(fit(tr), ft), ft)
+    out = evaluate(scores(fit(tr), ft), ft, key)
     out.update(n_train=int(len(tr)), kept=kept)
     if audit:
         out['audit'] = audit
@@ -166,8 +192,10 @@ def loop(ins, rows, lab, years, policy, rng):
 def feedback(ins, rows, lab):
     out = {}
     for years in ((2021, 2022, 2023, 2024), (2023, 2024)):
-        res = {p: loop(ins, rows, lab, years, p, None) for p in ('all', 'top', 'top_more')}
-        runs = [loop(ins, rows, lab, years, 'top_plus_random', np.random.default_rng(SEED + s)) for s in range(N_SEEDS)]
+        tag = '-'.join(map(str, (years[0], years[-1])))
+        res = {p: loop(ins, rows, lab, years, p, None, f'{tag}/{p}') for p in ('all', 'top', 'top_more')}
+        runs = [loop(ins, rows, lab, years, 'top_plus_random', np.random.default_rng(SEED + s), f'{tag}/rand{s}')
+                for s in range(N_SEEDS)]
         l90 = np.array([r['L90'] for r in runs]); auc = np.array([r['auc'] for r in runs])
         err = [abs(a['draw_rate'] - a['true_rate_unselected']) for r in runs for a in r['audit'].values()]
         res['top_plus_random'] = dict(L90_mean=float(l90.mean()), L90_sd=float(l90.std()), L90_min=float(l90.min()),
@@ -176,7 +204,12 @@ def feedback(ins, rows, lab):
                                       n_train_mean=float(np.mean([r['n_train'] for r in runs])), seeds=N_SEEDS,
                                       audit_abs_error_mean=float(np.mean(err)),
                                       audit_example=runs[0]['audit'], L90_runs=[float(x) for x in l90])
-        out['-'.join(map(str, (years[0], years[-1])))] = res
+        rng = np.random.default_rng(SEED)
+        res['top']['minus_all'] = paired(f'{tag}/all', [f'{tag}/top'], rng)
+        res['top_more']['minus_all'] = paired(f'{tag}/all', [f'{tag}/top_more'], rng)
+        res['top_plus_random']['minus_all'] = paired(f'{tag}/all', [f'{tag}/rand{s}' for s in range(N_SEEDS)], rng)
+        res['top_plus_random']['minus_top'] = paired(f'{tag}/top', [f'{tag}/rand{s}' for s in range(N_SEEDS)], rng)
+        out[tag] = res
         print(years, {k: (v.get('L90', v.get('L90_mean'))) for k, v in res.items()}, flush=True)
     return out
 
