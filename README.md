@@ -2,8 +2,8 @@
 
 Team TELOS (Benhao Huang, Joseph Liu, Yitong Wang, Shushi Hong), CMU 10-718 Machine Learning in Practice, Fall 2026.
 
-The Allegheny County Health Department (ACHD) gives a routine inspection to fewer than half of its restaurants each
-year. This repository ranks the restaurants on a year's routine-inspection list by their chance of a serious
+The Allegheny County Health Department (ACHD) gave a routine inspection to between 31% and 58% of its restaurants
+in each year from 2020 to 2024. This repository ranks the restaurants on a year's routine-inspection list by their chance of a serious
 violation (two or more high-risk violations at the routine inspection), so that inspectors reach serious violators
 sooner. It holds the non-ML baselines, the ML models, the evaluation, the distribution-shift analysis and the
 simulated field trial behind the final report.

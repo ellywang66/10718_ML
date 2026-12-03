@@ -2,38 +2,38 @@
  "old_system": {
   "2018": {
    "candidates": 5031,
-   "inspected": 3169,
-   "share": 0.63
+   "inspected": 3176,
+   "share": 0.631
   },
   "2019": {
    "candidates": 5065,
-   "inspected": 3187,
-   "share": 0.629
+   "inspected": 3193,
+   "share": 0.63
   },
   "2020": {
    "candidates": 5037,
-   "inspected": 1766,
-   "share": 0.351
+   "inspected": 1886,
+   "share": 0.374
   },
   "2021": {
-   "candidates": 4905,
-   "inspected": 2170,
-   "share": 0.442
+   "candidates": 4904,
+   "inspected": 2845,
+   "share": 0.58
   },
   "2022": {
    "candidates": 4768,
-   "inspected": 1473,
-   "share": 0.309
+   "inspected": 1482,
+   "share": 0.311
   },
   "2023": {
-   "candidates": 4638,
-   "inspected": 1651,
-   "share": 0.356
+   "candidates": 4635,
+   "inspected": 1658,
+   "share": 0.358
   },
   "2024": {
    "candidates": 4775,
-   "inspected": 2151,
-   "share": 0.45
+   "inspected": 2157,
+   "share": 0.452
   }
  },
  "new_system_first_year": {
